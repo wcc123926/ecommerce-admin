@@ -1,27 +1,175 @@
 import Link from "next/link";
-import { ZoomIn } from "lucide-react";
+import { ZoomIn, Loader2, CheckCircle, XCircle, Package } from "lucide-react";
 import { ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
+import { useState, useTransition } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SelectItem } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { formatAmount } from "@/helpers/formatAmount";
 
-import { TableSelect } from "@/components/shared/table/TableSelect";
 import { OrderBadgeVariants } from "@/constants/badge";
 import { Order, OrderStatus } from "@/services/orders/types";
 import { SkeletonColumn } from "@/types/skeleton";
+import { HasPermission } from "@/hooks/use-authorization";
 
 import { changeOrderStatus } from "@/actions/orders/changeOrderStatus";
 import { PrintInvoiceButton } from "./PrintInvoiceButton";
-import { HasPermission } from "@/hooks/use-authorization";
+
+const QUICK_ACTIONS: {
+  status: OrderStatus;
+  label: string;
+  icon: React.ReactNode;
+  variant: "default" | "secondary" | "destructive" | "outline";
+  showForStatus: OrderStatus[];
+}[] = [
+  {
+    status: "processing",
+    label: "Start Processing",
+    icon: <Package className="size-4" />,
+    variant: "default",
+    showForStatus: ["pending"],
+  },
+  {
+    status: "delivered",
+    label: "Mark Delivered",
+    icon: <CheckCircle className="size-4" />,
+    variant: "outline",
+    showForStatus: ["pending", "processing"],
+  },
+  {
+    status: "cancelled",
+    label: "Cancel Order",
+    icon: <XCircle className="size-4" />,
+    variant: "destructive",
+    showForStatus: ["pending", "processing"],
+  },
+];
+
+function QuickActionButton({
+  order,
+  action,
+  queryKey,
+}: {
+  order: Order;
+  action: (typeof QUICK_ACTIONS)[0];
+  queryKey: string;
+}) {
+  const queryClient = useQueryClient();
+  const [isPending, startTransition] = useTransition();
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+  const handleConfirm = () => {
+    startTransition(async () => {
+      const result = await changeOrderStatus(order.id, action.status);
+
+      if ("dbError" in result) {
+        toast.error(result.dbError);
+      } else {
+        toast.success(
+          `Order ${order.invoice_no} has been updated to "${action.label}"`,
+          { position: "top-center" }
+        );
+        queryClient.invalidateQueries({ queryKey: [queryKey] });
+        setIsDialogOpen(false);
+      }
+    });
+  };
+
+  if (!action.showForStatus.includes(order.status)) {
+    return null;
+  }
+
+  const isCancelAction = action.variant === "destructive";
+
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant={action.variant}
+            size="sm"
+            className="h-8 px-2"
+            onClick={() => setIsDialogOpen(true)}
+            disabled={isPending}
+          >
+            {isPending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              action.icon
+            )}
+            <span className="ml-1 hidden sm:inline">{action.label}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>{action.label}</p>
+        </TooltipContent>
+      </Tooltip>
+
+      <AlertDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader className="mb-4">
+            <AlertDialogTitle>
+              {isCancelAction ? "Cancel Order" : "Update Order Status"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {isCancelAction ? (
+                <>
+                  Are you sure you want to cancel order{" "}
+                  <strong>{order.invoice_no}</strong>? This action cannot be
+                  undone.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to change the status of order{" "}
+                  <strong>{order.invoice_no}</strong> to{" "}
+                  <strong>"{action.label}"</strong>?
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+            <Button
+              variant={isCancelAction ? "destructive" : "default"}
+              disabled={isPending}
+              onClick={handleConfirm}
+              className="py-2 px-4"
+            >
+              {isPending && (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              )}
+              {isPending
+                ? "Processing..."
+                : isCancelAction
+                ? "Confirm Cancel"
+                : "Confirm"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
 
 export const getColumns = ({
   hasPermission,
@@ -108,23 +256,41 @@ export const getColumns = ({
   ];
 
   if (hasPermission("orders", "canChangeStatus")) {
-    columns.splice(6, 0, {
-      header: "action",
+    columns.splice(0, 0, {
+      id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          checked={
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && "indeterminate")
+          }
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="Select all"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label="Select row"
+        />
+      ),
+    });
+
+    columns.splice(7, 0, {
+      header: "quick actions",
       cell: ({ row }) => {
         return (
-          <TableSelect
-            value={row.original.status}
-            toastSuccessMessage="Order status updated successfully."
-            queryKey="orders"
-            onValueChange={(value) =>
-              changeOrderStatus(row.original.id, value as OrderStatus)
-            }
-          >
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="processing">Processing</SelectItem>
-            <SelectItem value="delivered">Delivered</SelectItem>
-            <SelectItem value="cancelled">Cancelled</SelectItem>
-          </TableSelect>
+          <div className="flex items-center gap-1 flex-wrap">
+            {QUICK_ACTIONS.map((action) => (
+              <QuickActionButton
+                key={action.status}
+                order={row.original}
+                action={action}
+                queryKey="orders"
+              />
+            ))}
+          </div>
         );
       },
     });
@@ -134,6 +300,10 @@ export const getColumns = ({
 };
 
 export const skeletonColumns: SkeletonColumn[] = [
+  {
+    header: <Checkbox disabled checked={false} />,
+    cell: <Skeleton className="size-4 rounded-sm" />,
+  },
   {
     header: "invoice no",
     cell: <Skeleton className="w-20 h-8" />,
@@ -159,8 +329,14 @@ export const skeletonColumns: SkeletonColumn[] = [
     cell: <Skeleton className="w-16 h-8" />,
   },
   {
-    header: "action",
-    cell: <Skeleton className="w-24 h-10" />,
+    header: "quick actions",
+    cell: (
+      <div className="flex gap-1">
+        <Skeleton className="w-8 h-8" />
+        <Skeleton className="w-8 h-8" />
+        <Skeleton className="w-8 h-8" />
+      </div>
+    ),
   },
   {
     header: "invoice",

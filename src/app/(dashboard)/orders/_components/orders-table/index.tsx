@@ -11,9 +11,13 @@ import TableError from "@/components/shared/table/TableError";
 import { getSearchParams } from "@/helpers/getSearchParams";
 import { fetchOrders } from "@/services/orders";
 import { createBrowserClient } from "@/lib/supabase/client";
+import { RowSelectionProps } from "@/types/data-table";
 import { useAuthorization } from "@/hooks/use-authorization";
 
-export default function RecentOrders() {
+export default function AllOrders({
+  rowSelection,
+  setRowSelection,
+}: RowSelectionProps) {
   const { hasPermission } = useAuthorization();
   const columns = getColumns({ hasPermission });
   const { page, limit, search, status, method, startDate, endDate } =
@@ -64,6 +68,8 @@ export default function RecentOrders() {
       columns={columns}
       data={orders.data}
       pagination={orders.pagination}
+      rowSelection={rowSelection}
+      setRowSelection={setRowSelection}
     />
   );
 }

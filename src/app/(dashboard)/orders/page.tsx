@@ -1,8 +1,7 @@
 import { Metadata } from "next";
 
 import PageTitle from "@/components/shared/PageTitle";
-import AllOrders from "./_components/orders-table";
-import OrderFilters from "./_components/OrderFilters";
+import Orders from "./_components";
 
 export const metadata: Metadata = {
   title: "Orders",
@@ -13,8 +12,7 @@ export default async function OrdersPage() {
     <section>
       <PageTitle>Orders</PageTitle>
 
-      <OrderFilters />
-      <AllOrders />
+      <Orders />
     </section>
   );
 }
