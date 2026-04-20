@@ -34,6 +34,18 @@ import { HasPermission } from "@/hooks/use-authorization";
 import { changeOrderStatus } from "@/actions/orders/changeOrderStatus";
 import { PrintInvoiceButton } from "./PrintInvoiceButton";
 
+const STATUS_OPTIONS: { value: OrderStatus; label: string }[] = [
+  { value: "pending", label: "Pending" },
+  { value: "processing", label: "Processing" },
+  { value: "delivered", label: "Delivered" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const getStatusLabel = (status: OrderStatus): string => {
+  const option = STATUS_OPTIONS.find((o) => o.value === status);
+  return option ? option.label : status;
+};
+
 const QUICK_ACTIONS: {
   status: OrderStatus;
   label: string;
@@ -77,6 +89,9 @@ function QuickActionButton({
   const [isPending, startTransition] = useTransition();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
+  const isCancelAction = action.variant === "destructive";
+  const targetStatusLabel = getStatusLabel(action.status);
+
   const handleConfirm = () => {
     startTransition(async () => {
       const result = await changeOrderStatus(order.id, action.status);
@@ -84,10 +99,9 @@ function QuickActionButton({
       if ("dbError" in result) {
         toast.error(result.dbError);
       } else {
-        toast.success(
-          `Order ${order.invoice_no} has been updated to "${action.label}"`,
-          { position: "top-center" }
-        );
+        toast.success(`1 order updated to "${targetStatusLabel}"`, {
+          position: "top-center",
+        });
         queryClient.invalidateQueries({ queryKey: [queryKey] });
         setIsDialogOpen(false);
       }
@@ -97,8 +111,6 @@ function QuickActionButton({
   if (!action.showForStatus.includes(order.status)) {
     return null;
   }
-
-  const isCancelAction = action.variant === "destructive";
 
   return (
     <>
@@ -139,13 +151,25 @@ function QuickActionButton({
                 </>
               ) : (
                 <>
-                  Are you sure you want to change the status of order{" "}
-                  <strong>{order.invoice_no}</strong> to{" "}
-                  <strong>"{action.label}"</strong>?
+                  You are about to update the status of 1 selected order.
+                  Please confirm the new status below.
                 </>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
+
+          {!isCancelAction && (
+            <div className="py-4">
+              <div className="flex items-center gap-3 p-3 bg-muted rounded-md">
+                <span className="text-sm text-muted-foreground">
+                  New status:
+                </span>
+                <Badge variant={OrderBadgeVariants[action.status]}>
+                  {targetStatusLabel}
+                </Badge>
+              </div>
+            </div>
+          )}
 
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
@@ -162,7 +186,7 @@ function QuickActionButton({
                 ? "Processing..."
                 : isCancelAction
                 ? "Confirm Cancel"
-                : "Confirm"}
+                : "Confirm Update"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
