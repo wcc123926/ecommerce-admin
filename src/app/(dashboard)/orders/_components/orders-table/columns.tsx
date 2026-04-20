@@ -4,6 +4,7 @@ import { ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
 import { useState, useTransition } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -84,7 +85,7 @@ function QuickActionButton({
         toast.error(result.dbError);
       } else {
         toast.success(
-          `Order ${order.invoice_no} updated to "${action.label}"`,
+          `Order ${order.invoice_no} has been updated to "${action.label}"`,
           { position: "top-center" }
         );
         queryClient.invalidateQueries({ queryKey: [queryKey] });
@@ -96,6 +97,8 @@ function QuickActionButton({
   if (!action.showForStatus.includes(order.status)) {
     return null;
   }
+
+  const isCancelAction = action.variant === "destructive";
 
   return (
     <>
@@ -125,19 +128,29 @@ function QuickActionButton({
         <AlertDialogContent>
           <AlertDialogHeader className="mb-4">
             <AlertDialogTitle>
-              {action.label} - Order {order.invoice_no}
+              {isCancelAction ? "Cancel Order" : "Update Order Status"}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to change the status of order{" "}
-              <strong>{order.invoice_no}</strong> to{" "}
-              <strong>"{action.label}"</strong>?
+              {isCancelAction ? (
+                <>
+                  Are you sure you want to cancel order{" "}
+                  <strong>{order.invoice_no}</strong>? This action cannot be
+                  undone.
+                </>
+              ) : (
+                <>
+                  Are you sure you want to change the status of order{" "}
+                  <strong>{order.invoice_no}</strong> to{" "}
+                  <strong>"{action.label}"</strong>?
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
             <Button
-              variant={action.variant === "destructive" ? "destructive" : "default"}
+              variant={isCancelAction ? "destructive" : "default"}
               disabled={isPending}
               onClick={handleConfirm}
               className="py-2 px-4"
@@ -145,7 +158,11 @@ function QuickActionButton({
               {isPending && (
                 <Loader2 className="mr-2 size-4 animate-spin" />
               )}
-              {isPending ? "Processing..." : "Confirm"}
+              {isPending
+                ? "Processing..."
+                : isCancelAction
+                ? "Confirm Cancel"
+                : "Confirm"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -153,8 +170,6 @@ function QuickActionButton({
     </>
   );
 }
-
-import { toast } from "sonner";
 
 export const getColumns = ({
   hasPermission,
